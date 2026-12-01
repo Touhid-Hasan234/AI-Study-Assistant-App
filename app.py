@@ -1,4 +1,4 @@
-"""AI Study Assistant - Streamlit app."""
+"""AI Study Assistant - Streamlit RAG Chatbot & Study App."""
 import streamlit as st
 
 from config import get_client
@@ -17,8 +17,14 @@ except RuntimeError as e:
     st.error(str(e))
     st.stop()
 
+# Initialize chat history
+if "messages" not in st.session_state:
+    st.session_state.messages = [
+        {"role": "assistant", "content": "Hello! Upload and process your study PDF from the sidebar, then ask me anything about it."}
+    ]
+
 st.title("📚 AI Study Assistant")
-st.write("Upload your study PDF, then ask questions, generate summaries and create quizzes.")
+st.write("Chat with your study PDF, generate summaries, and create interactive quizzes.")
 
 # ---------------- Sidebar ----------------
 with st.sidebar:
@@ -50,35 +56,55 @@ with st.sidebar:
             st.rerun()
         if st.button("🗑 Clear everything", use_container_width=True):
             clear_all()
+            st.session_state.messages = [
+                {"role": "assistant", "content": "All documents and chat history cleared. Upload a new PDF to start!"}
+            ]
             st.rerun()
     else:
         st.info("No PDF processed yet.")
 
 # ---------------- Tabs ----------------
-tab1, tab2, tab3 = st.tabs(["💬 Ask Question", "📝 Summary", "❓ Quiz"])
+tab1, tab2, tab3 = st.tabs(["🤖 AI Study Chatbot", "📝 Summary", "❓ Quiz"])
 
 
 def ready():
     if count() == 0:
-        st.warning("Please upload and process a PDF first.")
+        st.warning("Please upload and process a PDF first from the left sidebar.")
         return False
     return True
 
 
 with tab1:
-    st.header("Ask a Question")
-    question = st.text_input("Enter your question", placeholder="Example: What is Artificial Intelligence?")
-    if st.button("Ask AI"):
-        if not question.strip():
-            st.warning("Please enter a question.")
-        elif ready():
-            try:
-                with st.spinner("AI is thinking..."):
-                    answer = ask_agent(question, selected)
-                st.subheader("🤖 AI Answer")
-                st.write(answer)
-            except Exception as e:
-                st.error(f"Error: {e}")
+    col1, col2 = st.columns([5, 1])
+    with col1:
+        st.subheader("Chat with your Study Material")
+    with col2:
+        if st.button("🧹 Clear Chat", use_container_width=True):
+            st.session_state.messages = [
+                {"role": "assistant", "content": "Chat cleared! Ask me a new question about your PDF."}
+            ]
+            st.rerun()
+
+    # Display chat messages
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    # Chat input box at the bottom
+    if prompt := st.chat_input("Ask a question about your PDF..."):
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
+
+        if ready():
+            with st.chat_message("assistant"):
+                try:
+                    with st.spinner("Thinking..."):
+                        answer = ask_agent(prompt, selected, st.session_state.messages[:-1])
+                    st.markdown(answer)
+                    st.session_state.messages.append({"role": "assistant", "content": answer})
+                except Exception as e:
+                    st.error(f"Error: {e}")
 
 with tab2:
     st.header("Generate Summary")
